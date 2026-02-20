@@ -1,57 +1,195 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Chinese Civil War Interactive Timeline</title>
-<link rel="stylesheet" href="styles.css" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chinese Civil War | Timeline Mastery</title>
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- PDF + screenshot capture (client-only; GitHub Pages friendly) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
+
 <body>
+  <div class="bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid"></div>
+  </div>
 
-<div class="container">
-    <h1>Chinese Civil War Timeline Challenge</h1>
-    <p class="subtitle">Drag each event to the correct spot. Then answer the detail question.</p>
-
-    <div class="student-info">
-        <input type="text" id="studentName" placeholder="Enter your name" />
-        <button onclick="saveName()">Start</button>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">⏳</div>
+      <div class="brand-text">
+        <div class="brand-title">Timeline Mastery</div>
+        <div class="brand-sub">Chinese Civil War • Retrieval Practice</div>
+      </div>
     </div>
 
-    <div id="gameArea" class="hidden">
-
-        <div class="progress">
-            Progress: <span id="progressCount">0</span>/7
-        </div>
-
-        <div class="timeline">
-            <div class="dropzone" data-year="1911">1911</div>
-            <div class="dropzone" data-year="1912">1912</div>
-            <div class="dropzone" data-year="1927">1927</div>
-            <div class="dropzone" data-year="1934">1934</div>
-            <div class="dropzone" data-year="1937">1937</div>
-            <div class="dropzone" data-year="1945">1945</div>
-            <div class="dropzone" data-year="1949">1949</div>
-        </div>
-
-        <div class="events">
-            <div class="event" draggable="true" data-year="1911">Wuchang Uprising</div>
-            <div class="event" draggable="true" data-year="1912">Republic of China Founded</div>
-            <div class="event" draggable="true" data-year="1927">Civil War Begins</div>
-            <div class="event" draggable="true" data-year="1934">Long March</div>
-            <div class="event" draggable="true" data-year="1937">War with Japan</div>
-            <div class="event" draggable="true" data-year="1945">Civil War Resumes</div>
-            <div class="event" draggable="true" data-year="1949">PRC Founded</div>
-        </div>
-
-        <div id="questionBox" class="hidden"></div>
-
-        <button id="downloadBtn" class="hidden" onclick="downloadPDF()">Download Completion PDF</button>
-
+    <div class="top-actions">
+      <button class="chip" id="helpBtn" type="button" title="How it works">
+        <span class="chip-ic">❓</span><span>How it works</span>
+      </button>
+      <button class="chip" id="resetBtn" type="button" title="Reset activity">
+        <span class="chip-ic">↻</span><span>Reset</span>
+      </button>
     </div>
-</div>
+  </header>
 
-<script src="app.js"></script>
+  <main class="wrap">
+    <section class="hero card">
+      <div class="hero-left">
+        <h1>Build the timeline. Prove you know the story.</h1>
+        <p class="lead">
+          Drag each event into the correct year. When it locks in, answer one quick question to
+          reinforce the lecture details.
+        </p>
+
+        <div class="name-row">
+          <label class="label" for="studentName">Student name</label>
+          <div class="name-controls">
+            <input id="studentName" class="input" placeholder="e.g., Jordan Lee" />
+            <button id="startBtn" class="btn primary" type="button">Start</button>
+          </div>
+          <div class="micro" id="nameSavedHint">Saved ✓</div>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div class="stat">
+          <div class="stat-num" id="progressCount">0</div>
+          <div class="stat-lbl">Events placed</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="accuracyCount">—</div>
+          <div class="stat-lbl">Check accuracy</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="timeCount">00:00</div>
+          <div class="stat-lbl">Time</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gameArea" class="game hidden">
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Timeline</h2>
+            <p class="sub">Drop each event into the correct year. Correct drops “lock” and unlock a question.</p>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-meta">
+              <span id="progressText">0/7 complete</span>
+              <span class="pill" id="streakPill">Streak: 0</span>
+            </div>
+            <div class="bar">
+              <div class="bar-fill" id="barFill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="captureArea" class="capture-area">
+          <div class="timeline" aria-label="Timeline drop targets">
+            <div class="dropzone" data-year="1911">
+              <div class="dz-year">1911</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1912">
+              <div class="dz-year">1912</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1927">
+              <div class="dz-year">1927</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1934">
+              <div class="dz-year">1934</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1937">
+              <div class="dz-year">1937</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1945">
+              <div class="dz-year">1945</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+            <div class="dropzone" data-year="1949">
+              <div class="dz-year">1949</div>
+              <div class="dz-slot">Drop here</div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="events-area">
+            <div class="events-head">
+              <h3>Event cards</h3>
+              <p class="micro">Tip: You can drag in any order. Correct cards will glow + lock.</p>
+            </div>
+            <div class="events" id="eventsBank">
+              <div class="event" draggable="true" data-year="1911" data-id="wuchang">Wuchang Uprising</div>
+              <div class="event" draggable="true" data-year="1912" data-id="roc">Republic of China Founded</div>
+              <div class="event" draggable="true" data-year="1927" data-id="war-begins">Civil War Begins</div>
+              <div class="event" draggable="true" data-year="1934" data-id="long-march">Long March</div>
+              <div class="event" draggable="true" data-year="1937" data-id="japan-war">War with Japan</div>
+              <div class="event" draggable="true" data-year="1945" data-id="war-resumes">Civil War Resumes</div>
+              <div class="event" draggable="true" data-year="1949" data-id="prc">PRC Founded</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <div class="panel-head tight">
+          <div>
+            <h2>Quick Check</h2>
+            <p class="sub">Answer after each correct placement to strengthen recall.</p>
+          </div>
+          <div class="pill" id="nextHint">Place an event to unlock a question</div>
+        </div>
+
+        <div id="questionBox" class="question empty">
+          <div class="q-title">No question yet</div>
+          <div class="q-sub">Drop a card into the correct year to unlock.</div>
+        </div>
+
+        <div class="panel-actions">
+          <button id="downloadBtn" class="btn success hidden" type="button">Download Completion PDF</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">How it works</div>
+        <button id="closeModal" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <ol class="modal-list">
+        <li>Enter your name and press <b>Start</b>.</li>
+        <li>Drag each event card into the correct year.</li>
+        <li>When you place it correctly, answer the 4-choice question.</li>
+        <li>Finish all events to unlock your <b>PDF completion sheet</b>.</li>
+      </ol>
+      <div class="modal-foot">
+        <button id="closeModal2" class="btn" type="button">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" aria-live="polite"></div>
+
+  <!-- Confetti -->
+  <canvas id="confetti" class="confetti"></canvas>
+
+  <script src="app.js"></script>
 </body>
 </html>
