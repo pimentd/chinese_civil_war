@@ -1,50 +1,48 @@
-const events = document.querySelectorAll(".event");
 const dropzones = document.querySelectorAll(".dropzone");
+const eventsBank = document.getElementById("eventsBank");
 
 const startBtn = document.getElementById("startBtn");
 const resetBtn = document.getElementById("resetBtn");
 const helpBtn = document.getElementById("helpBtn");
+const closeModal = document.getElementById("closeModal");
 
 const studentNameInput = document.getElementById("studentName");
-const nameSavedHint = document.getElementById("nameSavedHint");
-
 const gameArea = document.getElementById("gameArea");
+
 const questionBox = document.getElementById("questionBox");
-const nextHint = document.getElementById("nextHint");
+const gatePill = document.getElementById("gatePill");
+const gateHint = document.getElementById("gateHint");
+const statusPill = document.getElementById("statusPill");
 
 const progressCount = document.getElementById("progressCount");
-const progressText = document.getElementById("progressText");
-const barFill = document.getElementById("barFill");
-const streakPill = document.getElementById("streakPill");
-
 const accuracyCount = document.getElementById("accuracyCount");
 const timeCount = document.getElementById("timeCount");
 
+const progressText = document.getElementById("progressText");
+const barFill = document.getElementById("barFill");
+
 const downloadBtn = document.getElementById("downloadBtn");
 const captureArea = document.getElementById("captureArea");
-
-const modal = document.getElementById("modal");
-const closeModal = document.getElementById("closeModal");
-const closeModal2 = document.getElementById("closeModal2");
-
+const timelinePanel = document.getElementById("timelinePanel");
 const toast = document.getElementById("toast");
+const modal = document.getElementById("modal");
 
-const confettiCanvas = document.getElementById("confetti");
-const ctx = confettiCanvas.getContext("2d");
-
-let dragged = null;
+const TOTAL = 7;
 
 let studentName = "";
-let progress = 0;
-let streak = 0;
+let dragged = null;
 
+let progress = 0;
 let checksCorrect = 0;
 let checksTotal = 0;
 
 let startedAt = null;
 let timerHandle = null;
 
-const TOTAL = 7;
+// Gating state:
+// - lockedForCheck = true means NO more timeline placement allowed until question answered correctly
+let lockedForCheck = false;
+let pendingYear = null;
 
 const questions = {
   "1911": {
@@ -84,9 +82,8 @@ const questions = {
   }
 };
 
-function showToast(message, type="ok"){
+function showToast(message){
   toast.textContent = message;
-  toast.className = `toast ${type}`;
   toast.classList.remove("hidden");
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => toast.classList.add("hidden"), 1400);
@@ -116,7 +113,6 @@ function setProgressUI(){
   progressCount.textContent = progress;
   progressText.textContent = `${progress}/${TOTAL} complete`;
   barFill.style.width = `${Math.round((progress/TOTAL)*100)}%`;
-  streakPill.textContent = `Streak: ${streak}`;
 }
 
 function setAccuracyUI(){
@@ -124,313 +120,339 @@ function setAccuracyUI(){
   else accuracyCount.textContent = `${Math.round((checksCorrect/checksTotal)*100)}%`;
 }
 
+function setGateUI(){
+  if (!studentName){
+    gatePill.textContent = "Enter name to start";
+    statusPill.textContent = "Not started";
+    gateHint.textContent = "";
+    return;
+  }
+  if (lockedForCheck){
+    gatePill.textContent = "Answer required";
+    statusPill.textContent = "Locked for check";
+    gateHint.textContent = "You must answer the check correctly before placing the next event.";
+  } else {
+    gatePill.textContent = "Place an event";
+    statusPill.textContent = "Ready";
+    gateHint.textContent = "";
+  }
+}
+
 function openModal(){ modal.classList.remove("hidden"); }
 function closeModalFn(){ modal.classList.add("hidden"); }
 
 helpBtn.addEventListener("click", openModal);
 closeModal.addEventListener("click", closeModalFn);
-closeModal2.addEventListener("click", closeModalFn);
 modal.addEventListener("click", (e)=>{ if(e.target === modal) closeModalFn(); });
 
 startBtn.addEventListener("click", () => {
   studentName = studentNameInput.value.trim();
   if(!studentName){
-    showToast("Please enter your name.", "warn");
+    showToast("Please enter your name.");
     studentNameInput.focus();
     return;
   }
-
-  // Lock name (but allow editing if they refresh)
-  nameSavedHint.classList.add("show");
-  setTimeout(()=>nameSavedHint.classList.remove("show"), 1200);
-
   gameArea.classList.remove("hidden");
-  showToast(`Welcome, ${studentName}!`, "ok");
-
   if(!startedAt) startTimer();
+  showToast(`Welcome, ${studentName}!`);
+  setGateUI();
 });
 
-resetBtn.addEventListener("click", () => {
-  // Full reset to initial state
+resetBtn.addEventListener("click", () => resetAll());
+
+function resetAll(){
   stopTimer();
   startedAt = null;
   timeCount.textContent = "00:00";
 
   progress = 0;
-  streak = 0;
   checksCorrect = 0;
   checksTotal = 0;
 
-  // Move events back to bank
-  const bank = document.getElementById("eventsBank");
+  lockedForCheck = false;
+  pendingYear = null;
+
+  // Return all events to bank
   document.querySelectorAll(".event").forEach(el => {
     el.classList.remove("locked");
     el.setAttribute("draggable", "true");
-    bank.appendChild(el);
+    eventsBank.appendChild(el);
   });
 
-  // Reset dropzones
+  // Reset zones
   dropzones.forEach(z => {
     z.classList.remove("correct","hover");
-    const slot = z.querySelector(".dz-slot");
-    if(slot) slot.textContent = "Drop here";
+    const slot = z.querySelector(".slot");
+    if(slot) slot.textContent = "Drop";
   });
 
-  // Reset question box
+  // Reset question
   questionBox.className = "question empty";
   questionBox.innerHTML = `
-    <div class="q-title">No question yet</div>
-    <div class="q-sub">Drop a card into the correct year to unlock.</div>
+    <div class="q-title">Place an event to unlock a check.</div>
+    <div class="q-sub">You’ll answer one question per event.</div>
   `;
-  nextHint.textContent = "Place an event to unlock a question";
+
   downloadBtn.classList.add("hidden");
 
   setProgressUI();
   setAccuracyUI();
+  setGateUI();
+  showToast("Reset complete.");
+}
 
-  showToast("Reset complete.", "ok");
-});
-
-// Drag logic
-events.forEach(ev => {
-  ev.addEventListener("dragstart", () => {
-    if(ev.classList.contains("locked")) return;
-    dragged = ev;
-    ev.classList.add("dragging");
+// Drag setup
+function wireEvents(){
+  document.querySelectorAll(".event").forEach(ev => {
+    ev.addEventListener("dragstart", () => {
+      if(ev.classList.contains("locked")) return;
+      if(lockedForCheck){
+        // Hard block: prevent drag while locked
+        ev.blur?.();
+        return;
+      }
+      dragged = ev;
+    });
   });
-  ev.addEventListener("dragend", () => {
-    ev.classList.remove("dragging");
-  });
-});
+}
+wireEvents();
 
+// Dropzones
 dropzones.forEach(zone => {
   zone.addEventListener("dragover", (e) => {
+    if(lockedForCheck) return; // prevent hover/dragover if locked
     e.preventDefault();
     zone.classList.add("hover");
   });
   zone.addEventListener("dragleave", () => zone.classList.remove("hover"));
   zone.addEventListener("drop", (e) => {
-    e.preventDefault();
     zone.classList.remove("hover");
+    if(lockedForCheck){
+      showToast("Answer the check first.");
+      return;
+    }
+    e.preventDefault();
     if(!dragged) return;
 
     const targetYear = zone.dataset.year;
     const eventYear = dragged.dataset.year;
 
     if(targetYear === eventYear){
-      // Snap in
       zone.appendChild(dragged);
       zone.classList.add("correct");
       dragged.classList.add("locked");
       dragged.setAttribute("draggable", "false");
 
-      // Update zone slot text
-      const slot = zone.querySelector(".dz-slot");
+      const slot = zone.querySelector(".slot");
       if(slot) slot.textContent = "Locked ✓";
 
       progress++;
-      streak++;
-
       setProgressUI();
-      showToast("Nice — correct placement!", "ok");
+      showToast("Correct placement — now answer the check.");
 
-      // Unlock question
+      // LOCK until correct answer
+      lockedForCheck = true;
+      pendingYear = eventYear;
+      setGateUI();
       askQuestion(eventYear);
 
+      // If finished placements, still require final check to unlock certificate:
       if(progress === TOTAL){
-        downloadBtn.classList.remove("hidden");
-        nextHint.textContent = "All events placed — download your PDF!";
-        celebrate();
+        // certificate unlock will happen only after final correct answer
       }
     } else {
-      // Wrong
-      streak = 0;
-      setProgressUI();
-      showToast("Not quite — try a different year.", "bad");
+      showToast("Not quite — try a different year.");
     }
-
     dragged = null;
   });
 });
 
-function shuffle(array){
-  const a = [...array];
-  for(let i=a.length-1; i>0; i--){
-    const j = Math.floor(Math.random()*(i+1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
+// Question rendering (no shuffling to keep clean/consistent unless you want it)
 function askQuestion(year){
   const q = questions[year];
   if(!q) return;
 
-  nextHint.textContent = "Answer the quick check to continue the streak!";
   questionBox.className = "question";
-  const opts = shuffle(q.options.map((text, idx) => ({text, idx})));
-
   questionBox.innerHTML = `
     <div class="q-title">${q.q}</div>
-    <div class="q-sub">Choose the best answer.</div>
+    <div class="q-sub">Choose the best answer to unlock the next event.</div>
     <div class="q-opts">
-      ${opts.map(o => `<button class="opt" type="button" data-year="${year}" data-choice="${o.idx}">${o.text}</button>`).join("")}
+      ${q.options.map((text, idx) =>
+        `<button class="opt" type="button" data-year="${year}" data-choice="${idx}">${text}</button>`
+      ).join("")}
     </div>
   `;
 
-  // Wire buttons
   questionBox.querySelectorAll(".opt").forEach(btn => {
     btn.addEventListener("click", () => checkAnswer(year, Number(btn.dataset.choice), btn));
   });
 }
 
-function lockOptions(){
-  questionBox.querySelectorAll(".opt").forEach(b => b.disabled = true);
-}
-
 function checkAnswer(year, choice, btnEl){
   const q = questions[year];
+  if(!q) return;
 
   checksTotal++;
   const correct = (choice === q.answer);
   if(correct) checksCorrect++;
-
   setAccuracyUI();
 
-  lockOptions();
-
-  // Visual feedback
-  const all = [...questionBox.querySelectorAll(".opt")];
-  all.forEach(b => {
-    const c = Number(b.dataset.choice);
-    if(c === q.answer) b.classList.add("correct");
-  });
+  // Disable until outcome processed
+  questionBox.querySelectorAll(".opt").forEach(b => b.disabled = true);
 
   if(correct){
-    showToast("Correct — details locked in.", "ok");
-    nextHint.textContent = "Great. Place the next event!";
+    btnEl.classList.add("correct");
+    showToast("Correct — unlocked!");
+
+    // UNLOCK timeline now
+    lockedForCheck = false;
+    pendingYear = null;
+    setGateUI();
+
+    // Clear box back to waiting state
+    questionBox.className = "question empty";
+    questionBox.innerHTML = `
+      <div class="q-title">Unlocked. Place the next event.</div>
+      <div class="q-sub">You must complete one check per event.</div>
+    `;
+
+    // If all events placed AND last check correct, unlock certificate
+    if(progress === TOTAL){
+      downloadBtn.classList.remove("hidden");
+      statusPill.textContent = "Complete ✓";
+      gatePill.textContent = "All done";
+      showToast("All complete — download your certificate!");
+    }
   } else {
     btnEl.classList.add("wrong");
-    showToast("Close — correct answer highlighted.", "warn");
-    nextHint.textContent = "No penalty. Place the next event!";
-    streak = 0;
-    setProgressUI();
+    // show correct
+    questionBox.querySelectorAll(".opt").forEach(b => {
+      if(Number(b.dataset.choice) === q.answer) b.classList.add("correct");
+    });
+
+    showToast("Not yet — try again.");
+
+    // Re-enable options for retry (still locked)
+    setTimeout(() => {
+      questionBox.querySelectorAll(".opt").forEach(b => {
+        b.disabled = false;
+        b.classList.remove("wrong"); // keep correct highlight subtle
+      });
+      // remove the auto-highlight if you prefer:
+      questionBox.querySelectorAll(".opt.correct").forEach(b => {
+        if(Number(b.dataset.choice) !== q.answer) b.classList.remove("correct");
+      });
+    }, 450);
   }
 }
 
-downloadBtn.addEventListener("click", downloadPDF);
+downloadBtn.addEventListener("click", downloadCertificatePDF);
 
-// PDF includes screenshot of the completed timeline panel
-async function downloadPDF(){
+// Certificate PDF: looks like a real completion certificate
+async function downloadCertificatePDF(){
   const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
 
-  if(!studentName){
-    studentName = studentNameInput.value.trim() || "Student";
-  }
+  const name = (studentName || studentNameInput.value.trim() || "Student");
+  const dateStr = new Date().toLocaleDateString(undefined, { year:"numeric", month:"long", day:"numeric" });
 
-  // Screenshot just the capture area (timeline + event bank view)
-  showToast("Building your PDF…", "ok");
-
-  // ensure confetti doesn’t cover the screenshot
-  confettiCanvas.style.display = "none";
-
-  const canvas = await html2canvas(captureArea, {
-    scale: 2,
-    backgroundColor: null
-  });
-
+  // Optional evidence thumbnail (clean)
+  const canvas = await html2canvas(captureArea, { scale: 2, backgroundColor: "#0b1220" });
   const imgData = canvas.toDataURL("image/png");
-  const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "letter" });
+
+  const W = pdf.internal.pageSize.getWidth();
+  const H = pdf.internal.pageSize.getHeight();
+
+  // Background
+  pdf.setFillColor(9, 15, 30);
+  pdf.rect(0, 0, W, H, "F");
+
+  // Border frame
+  pdf.setDrawColor(102, 255, 209);
+  pdf.setLineWidth(2);
+  pdf.roundedRect(28, 28, W - 56, H - 56, 18, 18);
+
+  pdf.setDrawColor(79, 140, 255);
+  pdf.setLineWidth(1);
+  pdf.roundedRect(44, 44, W - 88, H - 88, 14, 14);
 
   // Header
+  pdf.setTextColor(255,255,255);
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(16);
-  pdf.text("Chinese Civil War Timeline — Completion Sheet", 40, 40);
+  pdf.setFontSize(28);
+  pdf.text("Certificate of Completion", W/2, 110, { align: "center" });
 
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(12);
-  pdf.text(`Student: ${studentName}`, 40, 64);
-  pdf.text(`Events placed: ${progress}/${TOTAL}`, 40, 82);
-  pdf.text(`Check accuracy: ${checksTotal ? Math.round((checksCorrect/checksTotal)*100) : 0}%`, 40, 100);
-  pdf.text(`Time: ${timeCount.textContent}`, 40, 118);
+  pdf.setTextColor(190,200,225);
+  pdf.text("Timeline Mastery • Chinese Civil War", W/2, 138, { align: "center" });
 
-  // Image sizing to fit letter with margins
-  const pageW = pdf.internal.pageSize.getWidth();
-  const maxW = pageW - 80;
-  const ratio = canvas.height / canvas.width;
-  const imgW = maxW;
-  const imgH = imgW * ratio;
+  // Name
+  pdf.setTextColor(255,255,255);
+  pdf.setFont("helvetica","bold");
+  pdf.setFontSize(34);
+  pdf.text(name, W/2, 210, { align: "center" });
 
-  // Place screenshot
-  pdf.addImage(imgData, "PNG", 40, 140, imgW, imgH, undefined, "FAST");
+  pdf.setFont("helvetica","normal");
+  pdf.setFontSize(12);
+  pdf.setTextColor(190,200,225);
+  pdf.text("has successfully completed the timeline reinforcement activity", W/2, 238, { align: "center" });
 
-  // Footer
-  pdf.setFontSize(10);
-  pdf.setTextColor(120);
-  pdf.text("Generated by Timeline Mastery (class activity)", 40, pdf.internal.pageSize.getHeight() - 30);
+  // Stats row
+  const statsY = 290;
+  const boxW = 190, boxH = 74, gap = 14;
+  const totalRowW = boxW*3 + gap*2;
+  let x0 = (W - totalRowW)/2;
 
-  pdf.save(`${studentName.replaceAll(" ","_")}_Timeline_Completion.pdf`);
-
-  confettiCanvas.style.display = "block";
-  showToast("Downloaded!", "ok");
-}
-
-/* --- Confetti (simple, lightweight) --- */
-let confettiPieces = [];
-function resizeConfetti(){
-  confettiCanvas.width = window.innerWidth * devicePixelRatio;
-  confettiCanvas.height = window.innerHeight * devicePixelRatio;
-}
-window.addEventListener("resize", resizeConfetti);
-resizeConfetti();
-
-function celebrate(){
-  if(!startedAt) startTimer();
-
-  const colors = ["#6ee7ff","#7c6cff","#35f59a","#ffcf5a","#ff5471"];
-  confettiPieces = Array.from({length: 140}).map(() => ({
-    x: Math.random()*confettiCanvas.width,
-    y: -Math.random()*confettiCanvas.height*0.2,
-    r: (Math.random()*6+3)*devicePixelRatio,
-    vx: (Math.random()*2-1)*devicePixelRatio*1.6,
-    vy: (Math.random()*3+2)*devicePixelRatio*2.2,
-    a: Math.random()*Math.PI,
-    va: (Math.random()*0.2-0.1),
-    c: colors[Math.floor(Math.random()*colors.length)],
-    life: 220 + Math.random()*80
-  }));
-
-  let frames = 0;
-  function tick(){
-    frames++;
-    ctx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
-
-    confettiPieces.forEach(p => {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.a += p.va;
-      p.vy += 0.02*devicePixelRatio; // gravity
-      p.life--;
-
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.a);
-      ctx.fillStyle = p.c;
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life/240));
-      ctx.fillRect(-p.r, -p.r/2, p.r*2, p.r);
-      ctx.restore();
-    });
-
-    confettiPieces = confettiPieces.filter(p => p.life > 0 && p.y < confettiCanvas.height + 80);
-    if(frames < 260 && confettiPieces.length){
-      requestAnimationFrame(tick);
-    } else {
-      ctx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
-    }
+  function statBox(x, title, value){
+    pdf.setDrawColor(255,255,255);
+    pdf.setLineWidth(0.8);
+    pdf.setDrawColor(255,255,255, 0.12);
+    pdf.setFillColor(14, 26, 46);
+    pdf.roundedRect(x, statsY, boxW, boxH, 12, 12, "F");
+    pdf.setTextColor(190,200,225);
+    pdf.setFontSize(11);
+    pdf.text(title, x + boxW/2, statsY + 24, { align: "center" });
+    pdf.setTextColor(255,255,255);
+    pdf.setFont("helvetica","bold");
+    pdf.setFontSize(20);
+    pdf.text(String(value), x + boxW/2, statsY + 52, { align: "center" });
+    pdf.setFont("helvetica","normal");
   }
-  requestAnimationFrame(tick);
+
+  const acc = checksTotal ? Math.round((checksCorrect/checksTotal)*100) : 0;
+
+  statBox(x0, "Events placed", `${progress}/${TOTAL}`);
+  statBox(x0 + boxW + gap, "Check accuracy", `${acc}%`);
+  statBox(x0 + (boxW + gap)*2, "Time", timeCount.textContent);
+
+  // Evidence thumbnail (right corner, tasteful)
+  const thumbW = 300;
+  const thumbH = thumbW * (canvas.height / canvas.width);
+  const thumbX = W - 44 - thumbW;
+  const thumbY = H - 44 - thumbH;
+
+  pdf.setFillColor(14, 26, 46);
+  pdf.roundedRect(thumbX - 10, thumbY - 10, thumbW + 20, thumbH + 20, 14, 14, "F");
+  pdf.addImage(imgData, "PNG", thumbX, thumbY, thumbW, thumbH, undefined, "FAST");
+
+  // Footer / signature lines
+  pdf.setTextColor(190,200,225);
+  pdf.setFontSize(11);
+  pdf.text(`Date: ${dateStr}`, 70, H - 92);
+
+  pdf.setDrawColor(190,200,225);
+  pdf.setLineWidth(0.8);
+  pdf.line(70, H - 70, 300, H - 70);
+  pdf.text("Teacher signature", 70, H - 52);
+
+  pdf.line(340, H - 70, 560, H - 70);
+  pdf.text("Class / Period", 340, H - 52);
+
+  // Save
+  pdf.save(`${name.replaceAll(" ","_")}_Timeline_Certificate.pdf`);
 }
 
-/* default UI state */
 setProgressUI();
 setAccuracyUI();
+setGateUI();
