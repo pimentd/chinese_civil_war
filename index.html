@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chinese Civil War Interactive Timeline</title>
+<link rel="stylesheet" href="styles.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<div class="container">
+    <h1>Chinese Civil War Timeline Challenge</h1>
+    <p class="subtitle">Drag each event to the correct spot. Then answer the detail question.</p>
+
+    <div class="student-info">
+        <input type="text" id="studentName" placeholder="Enter your name" />
+        <button onclick="saveName()">Start</button>
+    </div>
+
+    <div id="gameArea" class="hidden">
+
+        <div class="progress">
+            Progress: <span id="progressCount">0</span>/7
+        </div>
+
+        <div class="timeline">
+            <div class="dropzone" data-year="1911">1911</div>
+            <div class="dropzone" data-year="1912">1912</div>
+            <div class="dropzone" data-year="1927">1927</div>
+            <div class="dropzone" data-year="1934">1934</div>
+            <div class="dropzone" data-year="1937">1937</div>
+            <div class="dropzone" data-year="1945">1945</div>
+            <div class="dropzone" data-year="1949">1949</div>
+        </div>
+
+        <div class="events">
+            <div class="event" draggable="true" data-year="1911">Wuchang Uprising</div>
+            <div class="event" draggable="true" data-year="1912">Republic of China Founded</div>
+            <div class="event" draggable="true" data-year="1927">Civil War Begins</div>
+            <div class="event" draggable="true" data-year="1934">Long March</div>
+            <div class="event" draggable="true" data-year="1937">War with Japan</div>
+            <div class="event" draggable="true" data-year="1945">Civil War Resumes</div>
+            <div class="event" draggable="true" data-year="1949">PRC Founded</div>
+        </div>
+
+        <div id="questionBox" class="hidden"></div>
+
+        <button id="downloadBtn" class="hidden" onclick="downloadPDF()">Download Completion PDF</button>
+
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
